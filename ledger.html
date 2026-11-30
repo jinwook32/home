@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>대학생 간편 가계부 (중간발표 버전)</title>
+    <title>대학생 간편 가계부</title>
     <link rel="stylesheet" href="style.css" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -18,13 +18,13 @@
         <p>언제 어디서나 가볍게 쓰는 자산 관리 웹</p>
         <button
           type="button"
-          onclick="location.href = 'index.html'"
-          style="margin-top: 10px">
+          class="back-btn"
+          onclick="location.href = 'index.html'">
           메인으로 돌아가기
         </button>
       </header>
 
-      <!-- 잔액 요약 섹션 (조건문 적용 대상) -->
+      <!-- 잔액 요약 섹션 -->
       <section class="summary-section">
         <div class="summary-card income">
           <h3>총 수입</h3>
@@ -41,7 +41,7 @@
         </div>
       </section>
 
-      <!-- 대학생 평균 소비 비교 분석 섹션 (추가됨) -->
+      <!-- 대학생 평균 소비 비교 분석 섹션 -->
       <section class="card compare-card">
         <h3>대학생 월평균 소비 비교 분석</h3>
         <div class="compare-info">
@@ -67,8 +67,9 @@
             <select id="category">
               <option value="식비">식비</option>
               <option value="교통">교통</option>
-              <option value="문화">문화</option>
               <option value="쇼핑">쇼핑</option>
+              <option value="용돈">용돈</option>
+              <option value="아르바이트">아르바이트</option>
               <option value="기타">기타</option>
             </select>
             <input type="number" id="amount" placeholder="금액 (원)" required />
@@ -80,7 +81,15 @@
 
       <!-- 상세 내역 리스트 -->
       <section class="card">
-        <h3>상세 거래 내역</h3>
+        <div class="list-header">
+          <h3>상세 거래 내역</h3>
+          <button
+            type="button"
+            class="delete-btn"
+            onclick="resetAllTransactions()">
+            전체 초기화
+          </button>
+        </div>
         <ul id="transactionList">
           <!-- 자바스크립트로 동적 생성 -->
         </ul>
