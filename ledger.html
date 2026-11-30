@@ -10,18 +10,22 @@
     <link
       href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap"
       rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
   </head>
   <body>
     <div class="container">
       <header>
         <h1 class="do-hyeon-regular">대학생 간편 가계부</h1>
-        <p>언제 어디서나 가볍게 쓰는 자산 관리 웹</p>
-        <button
-          type="button"
-          class="back-btn"
-          onclick="location.href = 'index.html'">
-          메인으로 돌아가기
-        </button>
+        <p id="monthSubtitle">언제 어디서나 가볍게 쓰는 자산 관리 웹</p>
+        <div class="header-actions">
+          <button type="button" onclick="location.href = 'index.html'">
+            메인으로 돌아가기
+          </button>
+          <button type="button" class="logout-btn" onclick="logout()">
+            로그아웃
+          </button>
+        </div>
       </header>
 
       <!-- 잔액 요약 섹션 -->
