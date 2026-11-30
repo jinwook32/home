@@ -1,173 +1,196 @@
-// 주소창(?month=YYYY-MM)에서 선택한 연·월 가져오기
+const supabaseClient = supabase.createClient(
+  SUPABASE_URL,
+  SUPABASE_PUBLISHABLE_KEY,
+);
+
 const urlParams = new URLSearchParams(window.location.search);
-const selectedMonth =
-  urlParams.get("month") || new Date().toISOString().slice(0, 7);
+const todayStr = new Date().toISOString().slice(0, 10);
+const selectedMonth = urlParams.get("month") || todayStr.slice(0, 7);
 
-// 상단 제목에 현재 선택한 달 표시
-document.querySelector("header h1").textContent =
-  `대학생 간편 가계부 (${selectedMonth})`;
+document.getElementById("monthSubtitle").textContent =
+  `${selectedMonth.replace("-", "년 ")}월 가계부`;
+document.getElementById("date").value = todayStr.startsWith(selectedMonth)
+  ? todayStr
+  : `${selectedMonth}-01`;
 
-// 달별로 다른 LocalStorage 키 사용 (예: transactions_2026-11)
-const storageKey = `transactions_${selectedMonth}`;
-let transactions = JSON.parse(localStorage.getItem(storageKey)) || [];
+let currentUser = null;
+let transactions = [];
 
-const transactionForm = document.getElementById("transactionForm");
-const totalIncome = document.getElementById("totalIncome");
-const totalExpense = document.getElementById("totalExpense");
-const totalBalance = document.getElementById("totalBalance");
-const balanceWarning = document.getElementById("balanceWarning");
-const balanceCard = document.getElementById("balanceCard");
-const transactionList = document.getElementById("transactionList");
+const COLLEGE_AVG_EXPENSE = 681000;
 
-// 추가된 DOM 요소
-const myTotalExpense = document.getElementById("myTotalExpense");
-const comparisonResult = document.getElementById("comparisonResult");
-
-// 입력창 날짜를 선택한 달로 기본 설정
-function setDefaultDate() {
-  document.getElementById("date").value = `${selectedMonth}-01`;
+async function initLedger() {
+  const {
+    data: { session },
+  } = await supabaseClient.auth.getSession();
+  if (!session) {
+    location.href = "login.html";
+    return;
+  }
+  currentUser = session.user;
+  await fetchTransactions();
 }
 
-// 페이지 로드 시 초기 렌더링
-document.addEventListener("DOMContentLoaded", () => {
-  setDefaultDate();
-  renderApp();
-});
+async function logout() {
+  await supabaseClient.auth.signOut();
+  location.href = "login.html";
+}
 
-// 내역 추가 이벤트
-transactionForm.addEventListener("submit", (e) => {
-  e.preventDefault();
-  const type = document.getElementById("type").value;
-  const date = document.getElementById("date").value;
-  const category = document.getElementById("category").value;
-  const amount = Number(document.getElementById("amount").value);
-  const memo = document.getElementById("memo").value;
+async function fetchTransactions() {
+  const { data, error } = await supabaseClient
+    .from("transactions")
+    .select("*")
+    .eq("user_id", currentUser.id)
+    .eq("month", selectedMonth)
+    .order("date", { ascending: false })
+    .order("id", { ascending: false });
 
-  if (!date || !amount) {
-    alert("날짜와 금액을 모두 입력해주세요.");
+  if (error) {
+    console.error("데이터 로드 오류:", error.message);
     return;
   }
 
-  const newTransaction = {
-    id: Date.now(),
-    type,
-    date,
-    category,
-    amount,
-    memo,
-  };
-
-  transactions.push(newTransaction);
-  saveAndRender();
-  transactionForm.reset();
-  setDefaultDate();
-});
-
-// 삭제 함수
-function deleteTransaction(id) {
-  transactions = transactions.filter((t) => t.id !== id);
-  saveAndRender();
+  transactions = data || [];
+  renderUI();
 }
 
-function saveAndRender() {
-  localStorage.setItem(storageKey, JSON.stringify(transactions));
-  renderApp();
-}
+document
+  .getElementById("transactionForm")
+  .addEventListener("submit", async function (e) {
+    e.preventDefault();
 
-function renderApp() {
-  renderList();
-  updateCalculations();
-}
+    const type = document.getElementById("type").value;
+    const date = document.getElementById("date").value;
+    const category = document.getElementById("category").value;
+    const amount = Number(document.getElementById("amount").value);
+    const memo = document.getElementById("memo").value.trim();
 
-// 리스트 렌더링
-function renderList() {
-  transactionList.innerHTML = "";
-  transactions
-    .sort((a, b) => new Date(b.date) - new Date(a.date))
-    .forEach((t) => {
-      const li = document.createElement("li");
-      li.innerHTML = `
-            <div class="item-info">
-                <span>[${t.date}]</span>
-                <span><strong>[${t.category}]</strong></span>
-                <span>${t.memo ? t.memo : ""}</span>
-            </div>
-            <div>
-                <span style="color: ${t.type === "income" ? "#27ae60" : "#c0392b"}; font-weight: bold; margin-right: 15px;">
-                    ${t.type === "income" ? "+" : "-"}${t.amount.toLocaleString()}원
-                </span>
-                <button class="delete-btn" onclick="deleteTransaction(${t.id})">삭제</button>
-            </div>
-        `;
-      transactionList.appendChild(li);
-    });
-}
-
-// 계산 및 조건문 처리 (잔액 상태 & 평균 지출 비교)
-function updateCalculations() {
-  let incomeSum = 0;
-  let expenseSum = 0;
-
-  transactions.forEach((t) => {
-    if (t.type === "income") {
-      incomeSum += t.amount;
-    } else {
-      expenseSum += t.amount;
+    if (amount <= 0) {
+      alert("금액은 0원보다 커야 합니다.");
+      return;
     }
+
+    const { error } = await supabaseClient.from("transactions").insert([
+      {
+        user_id: currentUser.id,
+        month: selectedMonth,
+        type,
+        date,
+        category,
+        amount,
+        memo,
+      },
+    ]);
+
+    if (error) {
+      alert(`저장 오류: ${error.message}`);
+      return;
+    }
+
+    document.getElementById("amount").value = "";
+    document.getElementById("memo").value = "";
+    await fetchTransactions();
   });
 
-  const balance = incomeSum - expenseSum;
+async function deleteTransaction(id) {
+  const { error } = await supabaseClient
+    .from("transactions")
+    .delete()
+    .eq("id", id)
+    .eq("user_id", currentUser.id);
 
-  totalIncome.textContent = incomeSum.toLocaleString() + "원";
-  totalExpense.textContent = expenseSum.toLocaleString() + "원";
-  totalBalance.textContent = balance.toLocaleString() + "원";
-
-  // 1. 잔액별 상태 변화 조건문 (수업 내용 적용)
-  if (balance < 0) {
-    balanceWarning.textContent = "⚠️ 경고: 잔액이 마이너스입니다!";
-    balanceWarning.className = "warning-text alert-red";
-    balanceCard.style.border = "2px solid #c0392b";
-  } else if (balance < 50000) {
-    balanceWarning.textContent = "⚠️ 주의: 잔액이 5만 원 미만입니다.";
-    balanceWarning.className = "warning-text alert-red";
-    balanceCard.style.border = "2px solid #e67e22";
-  } else {
-    balanceWarning.textContent = "✅ 안전: 자산 상태가 양호합니다.";
-    balanceWarning.className = "warning-text alert-green";
-    balanceCard.style.border = "none";
+  if (error) {
+    alert(`삭제 오류: ${error.message}`);
+    return;
   }
 
-  // 2. 대학생 평균 소비 금액 비교 조건문 (추가됨)
-  const avgExpense = 681000; // 68만 1천 원
-  myTotalExpense.textContent = expenseSum.toLocaleString() + "원";
-
-  if (expenseSum === 0) {
-    comparisonResult.textContent =
-      "💡 지출 내역을 입력하시면 또래 월평균 소비와 비교해 드립니다.";
-    comparisonResult.style.color = "#7f8c8d";
-  } else {
-    const diff = expenseSum - avgExpense;
-    if (expenseSum > avgExpense) {
-      comparisonResult.innerHTML = `⚠️ 또래 월평균 소비보다 <span class="alert-red">${diff.toLocaleString()}원 더 많이</span> 지출하고 있습니다. 절약이 필요합니다!`;
-    } else {
-      comparisonResult.innerHTML = `👏 또래 월평균 소비보다 <span class="alert-green">${Math.abs(diff).toLocaleString()}원 절약</span>하고 있습니다. 훌륭한 소비 습관입니다!`;
-    }
-  }
+  await fetchTransactions();
 }
 
-// 메인 페이지(index.html)로 돌아가기
-function goToMain() {
-  window.location.href = "index.html";
-}
-// 전체 내역 초기화
-function resetAllTransactions() {
+async function resetAllTransactions() {
   if (transactions.length === 0) {
     alert("초기화할 내역이 없습니다.");
     return;
   }
 
-  if (confirm("입력된 모든 수입·지출 내역을 초기화하시겠습니까?")) {
-    transactions = [];
-    saveAndRender();
+  if (confirm(`${selectedMonth}의 모든 수입·지출 내역을 초기화하시겠습니까?`)) {
+    const { error } = await supabaseClient
+      .from("transactions")
+      .delete()
+      .eq("month", selectedMonth)
+      .eq("user_id", currentUser.id);
+
+    if (error) {
+      alert(`초기화 오류: ${error.message}`);
+      return;
+    }
+
+    await fetchTransactions();
   }
 }
+
+function renderUI() {
+  const listEl = document.getElementById("transactionList");
+  listEl.innerHTML = "";
+
+  let totalIncome = 0;
+  let totalExpense = 0;
+
+  transactions.forEach((item) => {
+    if (item.type === "income") {
+      totalIncome += item.amount;
+    } else {
+      totalExpense += item.amount;
+    }
+
+    const li = document.createElement("li");
+    const sign = item.type === "income" ? "+" : "-";
+    const colorClass = item.type === "income" ? "alert-green" : "alert-red";
+
+    li.innerHTML = `
+      <div class="item-info">
+        <span>[${item.date}]</span>
+        <strong>${item.category}</strong>
+        <span>${item.memo || ""}</span>
+      </div>
+      <div>
+        <strong class="${colorClass}">${sign}${item.amount.toLocaleString()}원</strong>
+        <button type="button" class="delete-btn" onclick="deleteTransaction(${item.id})">삭제</button>
+      </div>
+    `;
+    listEl.appendChild(li);
+  });
+
+  const balance = totalIncome - totalExpense;
+
+  document.getElementById("totalIncome").textContent =
+    `${totalIncome.toLocaleString()}원`;
+  document.getElementById("totalExpense").textContent =
+    `${totalExpense.toLocaleString()}원`;
+  document.getElementById("totalBalance").textContent =
+    `${balance.toLocaleString()}원`;
+  document.getElementById("myTotalExpense").textContent =
+    `${totalExpense.toLocaleString()}원`;
+
+  const warningEl = document.getElementById("balanceWarning");
+  if (balance < 0) {
+    warningEl.className = "warning-text alert-red";
+    warningEl.textContent = "⚠️ 지출이 수입을 초과했습니다!";
+  } else if (totalIncome > 0 && balance <= totalIncome * 0.2) {
+    warningEl.className = "warning-text alert-red";
+    warningEl.textContent = "⚠️ 잔액이 20% 이하로 남았습니다.";
+  } else {
+    warningEl.textContent = "";
+  }
+
+  const comparisonEl = document.getElementById("comparisonResult");
+  const diff = Math.abs(COLLEGE_AVG_EXPENSE - totalExpense);
+  if (totalExpense > COLLEGE_AVG_EXPENSE) {
+    comparisonEl.className = "comparison-text alert-red";
+    comparisonEl.textContent = `🚨 대학생 월평균보다 ${diff.toLocaleString()}원 더 지출했습니다.`;
+  } else {
+    comparisonEl.className = "comparison-text alert-green";
+    comparisonEl.textContent = `👏 대학생 월평균보다 ${diff.toLocaleString()}원 절약하고 있습니다!`;
+  }
+}
+
+initLedger();
