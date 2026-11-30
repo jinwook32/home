@@ -1,5 +1,15 @@
-// LocalStorage를 활용한 데이터 유지
-let transactions = JSON.parse(localStorage.getItem("transactions")) || [];
+// 주소창(?month=YYYY-MM)에서 선택한 연·월 가져오기
+const urlParams = new URLSearchParams(window.location.search);
+const selectedMonth =
+  urlParams.get("month") || new Date().toISOString().slice(0, 7);
+
+// 상단 제목에 현재 선택한 달 표시
+document.querySelector("header h1").textContent =
+  `대학생 간편 가계부 (${selectedMonth})`;
+
+// 달별로 다른 LocalStorage 키 사용 (예: transactions_2026-11)
+const storageKey = `transactions_${selectedMonth}`;
+let transactions = JSON.parse(localStorage.getItem(storageKey)) || [];
 
 const transactionForm = document.getElementById("transactionForm");
 const totalIncome = document.getElementById("totalIncome");
@@ -13,8 +23,14 @@ const transactionList = document.getElementById("transactionList");
 const myTotalExpense = document.getElementById("myTotalExpense");
 const comparisonResult = document.getElementById("comparisonResult");
 
+// 입력창 날짜를 선택한 달로 기본 설정
+function setDefaultDate() {
+  document.getElementById("date").value = `${selectedMonth}-01`;
+}
+
 // 페이지 로드 시 초기 렌더링
 document.addEventListener("DOMContentLoaded", () => {
+  setDefaultDate();
   renderApp();
 });
 
@@ -44,6 +60,7 @@ transactionForm.addEventListener("submit", (e) => {
   transactions.push(newTransaction);
   saveAndRender();
   transactionForm.reset();
+  setDefaultDate();
 });
 
 // 삭제 함수
@@ -53,7 +70,7 @@ function deleteTransaction(id) {
 }
 
 function saveAndRender() {
-  localStorage.setItem("transactions", JSON.stringify(transactions));
+  localStorage.setItem(storageKey, JSON.stringify(transactions));
   renderApp();
 }
 
@@ -141,4 +158,16 @@ function updateCalculations() {
 // 메인 페이지(index.html)로 돌아가기
 function goToMain() {
   window.location.href = "index.html";
+}
+// 전체 내역 초기화
+function resetAllTransactions() {
+  if (transactions.length === 0) {
+    alert("초기화할 내역이 없습니다.");
+    return;
+  }
+
+  if (confirm("입력된 모든 수입·지출 내역을 초기화하시겠습니까?")) {
+    transactions = [];
+    saveAndRender();
+  }
 }
