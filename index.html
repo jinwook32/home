@@ -11,12 +11,22 @@
       href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap"
       rel="stylesheet" />
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
   </head>
   <body>
     <div class="container">
       <header>
         <h1 class="do-hyeon-regular">대학생 간편 가계부</h1>
         <p>언제 어디서나 가볍게 쓰는 자산 관리 웹</p>
+        <div id="authArea" class="header-actions">
+          <button
+            type="button"
+            class="login-btn"
+            onclick="location.href = 'login.html'">
+            로그인 / 회원가입
+          </button>
+        </div>
       </header>
 
       <section class="card month-select-card">
@@ -41,18 +51,62 @@
     </div>
 
     <script>
+      const supabaseClient = supabase.createClient(
+        SUPABASE_URL,
+        SUPABASE_PUBLISHABLE_KEY,
+      );
+
       const targetMonth = document.getElementById("targetMonth");
       const chartTitle = document.getElementById("chartTitle");
       const totalSummary = document.getElementById("totalSummary");
       const emptyChartMsg = document.getElementById("emptyChartMsg");
+      const authArea = document.getElementById("authArea");
 
       targetMonth.value = new Date().toISOString().slice(0, 7);
 
       let balanceChart = null;
+      let currentUser = null;
       Chart.defaults.font.family = "'Do Hyeon', sans-serif";
 
-      function renderMonthlyChart(year) {
+      async function init() {
+        const {
+          data: { session },
+        } = await supabaseClient.auth.getSession();
+
+        if (session) {
+          currentUser = session.user;
+          authArea.innerHTML = `
+            <span class="user-email">${currentUser.email}님</span>
+            <button type="button" class="logout-btn" onclick="logout()">로그아웃</button>
+          `;
+        }
+
+        renderMonthlyChart(targetMonth.value.slice(0, 4));
+      }
+
+      async function logout() {
+        await supabaseClient.auth.signOut();
+        location.reload();
+      }
+
+      async function renderMonthlyChart(year) {
         chartTitle.textContent = `${year}년 월별 지출 · 수입 추이`;
+
+        let yearData = [];
+
+        if (currentUser) {
+          const { data, error } = await supabaseClient
+            .from("transactions")
+            .select("*")
+            .eq("user_id", currentUser.id)
+            .like("month", `${year}-%`);
+
+          if (error) {
+            console.error("데이터 조회 오류:", error.message);
+          } else {
+            yearData = data || [];
+          }
+        }
 
         const months = [
           "01",
@@ -76,15 +130,16 @@
         let activeMonths = 0;
 
         months.forEach((m) => {
-          const data =
-            JSON.parse(localStorage.getItem(`transactions_${year}-${m}`)) || [];
-          if (data.length > 0) activeMonths++;
+          const monthTransactions = yearData.filter(
+            (t) => t.month === `${year}-${m}`,
+          );
+          if (monthTransactions.length > 0) activeMonths++;
 
-          const incomeSum = data
+          const incomeSum = monthTransactions
             .filter((t) => t.type === "income")
             .reduce((sum, t) => sum + t.amount, 0);
 
-          const expenseSum = data
+          const expenseSum = monthTransactions
             .filter((t) => t.type === "expense")
             .reduce((sum, t) => sum + t.amount, 0);
 
@@ -111,10 +166,15 @@
 
         totalSummary.innerHTML = `월평균 입출금액: <span class="${avgColorClass}">${avgSign}${avgMonthlyNet.toLocaleString()}원</span> | 연간 누적 잔액: <span class="${totalColorClass}">${totalSign}${totalYearBalance.toLocaleString()}원</span>`;
 
-        emptyChartMsg.textContent =
-          activeMonths > 0
-            ? ""
-            : "💡 아직 저장된 내역이 없습니다. 달을 선택해 수입·지출을 입력하면 그래프로 확인할 수 있습니다.";
+        if (!currentUser) {
+          emptyChartMsg.textContent =
+            "💡 상단의 [로그인 / 회원가입] 버튼을 눌러 로그인하면 내 가계부 데이터를 그래프로 확인할 수 있습니다.";
+        } else if (activeMonths === 0) {
+          emptyChartMsg.textContent =
+            "💡 아직 저장된 내역이 없습니다. 달을 선택해 수입·지출을 입력하면 그래프로 확인할 수 있습니다.";
+        } else {
+          emptyChartMsg.textContent = "";
+        }
 
         if (balanceChart) {
           balanceChart.destroy();
@@ -140,9 +200,7 @@
             responsive: true,
             maintainAspectRatio: false,
             plugins: {
-              legend: {
-                display: false,
-              },
+              legend: { display: false },
               tooltip: {
                 callbacks: {
                   label: function (context) {
@@ -156,9 +214,7 @@
               },
             },
             scales: {
-              y: {
-                beginAtZero: true,
-              },
+              y: { beginAtZero: true },
             },
           },
         });
@@ -174,10 +230,15 @@
         .getElementById("monthForm")
         .addEventListener("submit", function (e) {
           e.preventDefault();
+          if (!currentUser) {
+            alert("로그인 후 가계부를 이용할 수 있습니다.");
+            location.href = "login.html";
+            return;
+          }
           location.href = `ledger.html?month=${targetMonth.value}`;
         });
 
-      renderMonthlyChart(targetMonth.value.slice(0, 4));
+      init();
     </script>
   </body>
 </html>
