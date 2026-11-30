@@ -1,9 +1,183 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>메인 페이지</title>
+    <title>대학생 간편 가계부</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap"
+      rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   </head>
-  <body></body>
+  <body>
+    <div class="container">
+      <header>
+        <h1 class="do-hyeon-regular">대학생 간편 가계부</h1>
+        <p>언제 어디서나 가볍게 쓰는 자산 관리 웹</p>
+      </header>
+
+      <section class="card month-select-card">
+        <h3>가계부를 작성할 달을 선택하세요</h3>
+        <form id="monthForm" class="month-form">
+          <input type="month" id="targetMonth" required />
+          <button type="submit">가계부 열기</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="chart-header">
+          <h3 id="chartTitle">월별 지출 · 수입 추이</h3>
+          <p id="totalSummary" class="total-summary"></p>
+        </div>
+
+        <div class="chart-box">
+          <canvas id="monthlyBalanceChart"></canvas>
+        </div>
+        <p id="emptyChartMsg" class="empty-chart-msg"></p>
+      </section>
+    </div>
+
+    <script>
+      const targetMonth = document.getElementById("targetMonth");
+      const chartTitle = document.getElementById("chartTitle");
+      const totalSummary = document.getElementById("totalSummary");
+      const emptyChartMsg = document.getElementById("emptyChartMsg");
+
+      targetMonth.value = new Date().toISOString().slice(0, 7);
+
+      let balanceChart = null;
+      Chart.defaults.font.family = "'Do Hyeon', sans-serif";
+
+      function renderMonthlyChart(year) {
+        chartTitle.textContent = `${year}년 월별 지출 · 수입 추이`;
+
+        const months = [
+          "01",
+          "02",
+          "03",
+          "04",
+          "05",
+          "06",
+          "07",
+          "08",
+          "09",
+          "10",
+          "11",
+          "12",
+        ];
+        const labels = months.map((m) => `${Number(m)}월`);
+
+        const monthlyValues = [];
+        let totalYearIncome = 0;
+        let totalYearExpense = 0;
+        let activeMonths = 0;
+
+        months.forEach((m) => {
+          const data =
+            JSON.parse(localStorage.getItem(`transactions_${year}-${m}`)) || [];
+          if (data.length > 0) activeMonths++;
+
+          const incomeSum = data
+            .filter((t) => t.type === "income")
+            .reduce((sum, t) => sum + t.amount, 0);
+
+          const expenseSum = data
+            .filter((t) => t.type === "expense")
+            .reduce((sum, t) => sum + t.amount, 0);
+
+          totalYearIncome += incomeSum;
+          totalYearExpense += expenseSum;
+
+          monthlyValues.push(expenseSum - incomeSum);
+        });
+
+        const barColors = monthlyValues.map((val) =>
+          val >= 0 ? "#c0392b" : "#27ae60",
+        );
+
+        const totalYearBalance = totalYearIncome - totalYearExpense;
+        const avgMonthlyNet =
+          activeMonths > 0 ? Math.round(totalYearBalance / activeMonths) : 0;
+
+        const avgSign = avgMonthlyNet > 0 ? "+" : "";
+        const avgColorClass = avgMonthlyNet >= 0 ? "alert-green" : "alert-red";
+
+        const totalSign = totalYearBalance > 0 ? "+" : "";
+        const totalColorClass =
+          totalYearBalance >= 0 ? "alert-green" : "alert-red";
+
+        totalSummary.innerHTML = `월평균 입출금액: <span class="${avgColorClass}">${avgSign}${avgMonthlyNet.toLocaleString()}원</span> | 연간 누적 잔액: <span class="${totalColorClass}">${totalSign}${totalYearBalance.toLocaleString()}원</span>`;
+
+        emptyChartMsg.textContent =
+          activeMonths > 0
+            ? ""
+            : "💡 아직 저장된 내역이 없습니다. 달을 선택해 수입·지출을 입력하면 그래프로 확인할 수 있습니다.";
+
+        if (balanceChart) {
+          balanceChart.destroy();
+        }
+
+        const ctx = document
+          .getElementById("monthlyBalanceChart")
+          .getContext("2d");
+        balanceChart = new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels: labels,
+            datasets: [
+              {
+                label: "월별 지출 - 수입 (원)",
+                data: monthlyValues,
+                backgroundColor: barColors,
+                borderRadius: 6,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                display: false,
+              },
+              tooltip: {
+                callbacks: {
+                  label: function (context) {
+                    const val = context.raw;
+                    if (val > 0) return `순지출: ${val.toLocaleString()}원`;
+                    if (val < 0)
+                      return `순수입: ${Math.abs(val).toLocaleString()}원`;
+                    return "0원";
+                  },
+                },
+              },
+            },
+            scales: {
+              y: {
+                beginAtZero: true,
+              },
+            },
+          },
+        });
+      }
+
+      targetMonth.addEventListener("change", () => {
+        if (targetMonth.value) {
+          renderMonthlyChart(targetMonth.value.slice(0, 4));
+        }
+      });
+
+      document
+        .getElementById("monthForm")
+        .addEventListener("submit", function (e) {
+          e.preventDefault();
+          location.href = `ledger.html?month=${targetMonth.value}`;
+        });
+
+      renderMonthlyChart(targetMonth.value.slice(0, 4));
+    </script>
+  </body>
 </html>
