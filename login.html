@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>로그인 - 대학생 간편 가계부</title>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap"
+      rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="config.js"></script>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <h1 class="do-hyeon-regular">대학생 간편 가계부</h1>
+        <p>로그인하고 언제 어디서나 내 가계부를 관리하세요</p>
+      </header>
+
+      <section class="card auth-card">
+        <h3>이메일 로그인 / 회원가입</h3>
+        <form id="authForm" class="auth-form">
+          <input type="email" id="email" placeholder="이메일 주소" required />
+          <input
+            type="password"
+            id="password"
+            placeholder="비밀번호 (6자 이상)"
+            required />
+          <div class="auth-btn-group">
+            <button type="submit">로그인</button>
+            <button type="button" id="signupBtn" class="signup-btn">
+              회원가입
+            </button>
+          </div>
+        </form>
+        <p id="authMessage" class="warning-text"></p>
+      </section>
+    </div>
+
+    <script>
+      const supabaseClient = supabase.createClient(
+        SUPABASE_URL,
+        SUPABASE_PUBLISHABLE_KEY,
+      );
+
+      const emailInput = document.getElementById("email");
+      const passwordInput = document.getElementById("password");
+      const authMessage = document.getElementById("authMessage");
+
+      supabaseClient.auth.getSession().then(({ data: { session } }) => {
+        if (session) location.href = "index.html";
+      });
+
+      document
+        .getElementById("authForm")
+        .addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const { error } = await supabaseClient.auth.signInWithPassword({
+            email: emailInput.value,
+            password: passwordInput.value,
+          });
+
+          if (error) {
+            authMessage.className = "warning-text alert-red";
+            authMessage.textContent =
+              "로그인 실패: 이메일 또는 비밀번호를 확인하세요.";
+          } else {
+            location.href = "index.html";
+          }
+        });
+
+      document
+        .getElementById("signupBtn")
+        .addEventListener("click", async () => {
+          const { error } = await supabaseClient.auth.signUp({
+            email: emailInput.value,
+            password: passwordInput.value,
+          });
+
+          if (error) {
+            authMessage.className = "warning-text alert-red";
+            authMessage.textContent = `회원가입 오류: ${error.message}`;
+          } else {
+            authMessage.className = "warning-text alert-green";
+            authMessage.textContent =
+              "회원가입 완료! 바로 로그인 버튼을 눌러주세요.";
+          }
+        });
+    </script>
+  </body>
+</html>
